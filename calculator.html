@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Beautiful JS Calculator</title>
+  <style>
+    :root{
+      --bg:#0f1724; --panel:#0b1220; --accent:#06b6d4; --muted:#93c5fd; --glass: rgba(255,255,255,0.04);
+      --btn-bg:#0b1530; --btn-hover: rgba(255,255,255,0.04);
+      --radius:14px; --gap:12px;
+      color-scheme: dark;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;
+      background: linear-gradient(180deg,#071126 0%, #081024 60%); display:flex; align-items:center; justify-content:center; padding:24px; color:#e6eef7
+    }
+
+    .calculator{
+      width:360px; border-radius:18px; padding:20px; background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));
+      box-shadow: 0 10px 30px rgba(2,6,23,0.6), inset 0 1px 0 rgba(255,255,255,0.02);
+      display:flex; flex-direction:column; gap:16px;
+    }
+
+    .display{
+      border-radius:12px; padding:14px; background:var(--glass); display:flex; flex-direction:column; gap:6px; min-height:86px;
+      box-shadow: inset 0 -6px 18px rgba(2,6,23,0.45);
+    }
+    .expr{font-size:1rem; color: #bfe7f3; opacity:0.9; word-break:break-all}
+    .result{font-size:1.65rem; font-weight:700; letter-spacing:0.6px; text-align:right}
+
+    .keypad{display:grid; grid-template-columns: repeat(4, 1fr); gap:12px}
+    button.key{
+      border:0; padding:18px; border-radius:12px; font-size:1.1rem; cursor:pointer; background:var(--btn-bg); color:var(--muted);
+      box-shadow: 0 4px 10px rgba(2,6,23,0.6);
+      transition:transform .08s ease, box-shadow .12s ease, background .12s ease;
+    }
+    button.key:active{transform:translateY(2px)}
+    button.key:hover{background:var(--btn-hover)}
+
+    button.op{background:linear-gradient(180deg,#052a36,#073b4a); color: #e6fff9}
+    button.eq{grid-column: span 2; background: linear-gradient(180deg,var(--accent), #0284a8); color: #022; font-weight:700}
+    button.clear{background:linear-gradient(180deg,#2b1230,#3c183f); color:#ffdbe6}
+
+    .small{font-size:0.95rem}
+    .hint{font-size:0.75rem; color:rgba(255,255,255,0.22)}
+
+    @media (max-width:420px){
+      .calculator{width:100%;}
+      button.key{padding:14px}
+    }
+  </style>
+</head>
+<body>
+  <main class="calculator" role="application" aria-label="Calculator">
+    <div class="display" aria-live="polite">
+      <div class="expr" id="expression" aria-hidden="false">0</div>
+      <div class="result" id="result">0</div>
+    </div>
+
+    <div class="keypad" role="group" aria-label="Calculator keys">
+      <button class="key clear small" data-action="all-clear" title="All Clear (AC)">AC</button>
+      <button class="key clear small" data-action="back" title="Backspace (⌫)">⌫</button>
+      <button class="key" data-value="(" title="Left parenthesis">(</button>
+      <button class="key op" data-value=")" title="Right parenthesis">)</button>
+
+      <button class="key" data-value="7">7</button>
+      <button class="key" data-value="8">8</button>
+      <button class="key" data-value="9">9</button>
+      <button class="key op" data-value="/" title="Divide">÷</button>
+
+      <button class="key" data-value="4">4</button>
+      <button class="key" data-value="5">5</button>
+      <button class="key" data-value="6">6</button>
+      <button class="key op" data-value="*" title="Multiply">×</button>
+
+      <button class="key" data-value="1">1</button>
+      <button class="key" data-value="2">2</button>
+      <button class="key" data-value="3">3</button>
+      <button class="key op" data-value="-" title="Subtract">−</button>
+
+      <button class="key" data-value="0">0</button>
+      <button class="key" data-value=".">.</button>
+      <button class="key eq" data-action="equals">=</button>
+      <button class="key op" data-value="+" title="Add">+</button>
+    </div>
+
+    <div class="hint">Tip: use keyboard numbers/operators, Enter to evaluate, Backspace to delete.</div>
+  </main>
+
+  <script>
+    (function(){
+      const exprEl = document.getElementById('expression');
+      const resEl = document.getElementById('result');
+      let expr = '';
+
+      const buttons = document.querySelectorAll('button.key');
+
+      function sanitizeForEval(s){
+        // allow digits, operators, parentheses and decimal only
+        return s.replace(/[^0-9+\-*/().%]/g, '');
+      }
+
+      function prettyForDisplay(s){
+        if (!s) return '0';
+        // replace * and / with nicer symbols for UI
+        return s.replace(/\*/g, '×').replace(/\//g, '÷');
+      }
+
+      function updateDisplays(){
+        exprEl.textContent = prettyForDisplay(expr || '0');
+        // try evaluate safely
+        const safe = sanitizeForEval(expr);
+        if (!safe) { resEl.textContent = '0'; return }
+        try{
+          // Use Function constructor as evaluator but with sanitized input
+          const value = Function('return (' + safe + ')')();
+          if (Number.isFinite(value)){
+            // format to avoid long floating error
+            const s = Math.abs(value) < 1e12 ? Number(value.toPrecision(12)).toString() : value.toString();
+            resEl.textContent = s;
+          } else resEl.textContent = 'Error';
+        }catch(e){
+          resEl.textContent = '';
+        }
+      }
+
+      function appendToExpr(text){
+        // basic handling to prevent broken operator sequences
+        if (text === '.'){
+          // don't allow multiple dots in current number
+          const parts = expr.split(/[^0-9.]/);
+          const last = parts[parts.length-1];
+          if (last.includes('.')) return;
+        }
+        // prevent two operators in a row (except unary minus after operator or '(')
+        if (/^[+\-*/]%?/.test(text)){
+          if (expr === '' && text !== '-') return; // don't start with +*/
+          if (/[+\-*/]$/.test(expr) && !(text === '-' && expr.slice(-1) !== '-')){
+            // replace last operator with new one
+            expr = expr.slice(0,-1) + text;
+            updateDisplays();
+            return;
+          }
+        }
+        expr += text;
+        updateDisplays();
+      }
+
+      function allClear(){ expr = ''; updateDisplays(); }
+      function backspace(){ expr = expr.slice(0,-1); updateDisplays(); }
+      function equals(){
+        const safe = sanitizeForEval(expr);
+        if (!safe) return;
+        try{
+          const value = Function('return (' + safe + ')')();
+          if (Number.isFinite(value)){
+            expr = String(value);
+            updateDisplays();
+          } else {
+            resEl.textContent = 'Error';
+          }
+        }catch(e){ resEl.textContent = 'Error' }
+      }
+
+      buttons.forEach(btn=>{
+        btn.addEventListener('click', ()=>{
+          const val = btn.dataset.value;
+          const action = btn.dataset.action;
+          if (action === 'all-clear') allClear();
+          else if (action === 'back') backspace();
+          else if (action === 'equals') equals();
+          else if (val) appendToExpr(val);
+        })
+      });
+
+      // Keyboard support
+      window.addEventListener('keydown', (e)=>{
+        if (e.metaKey || e.ctrlKey) return; // ignore combos
+        const key = e.key;
+        if ((/^[0-9]$/).test(key)) { appendToExpr(key); e.preventDefault(); return }
+        if (key === '.') { appendToExpr('.'); e.preventDefault(); return }
+        if (key === 'Enter' || key === '=') { equals(); e.preventDefault(); return }
+        if (key === 'Backspace') { backspace(); e.preventDefault(); return }
+        if (key === 'Escape') { allClear(); e.preventDefault(); return }
+        if (['+','-','*','/','(',')','%'].includes(key)) { appendToExpr(key); e.preventDefault(); return }
+      });
+
+      // initial render
+      updateDisplays();
+
+      // expose for debugging if needed
+      window.__calc = {get expr(){return expr}, setExpr(v){expr=v; updateDisplays()}};
+    })();
+  </script>
+</body>
+</html>
